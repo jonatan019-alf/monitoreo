@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoreo de Red - Oficinas</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="bg-gray-900 text-gray-100 font-sans min-h-screen">
+
+    <div class="container mx-auto px-4 py-8">
+        <header class="flex justify-between items-center border-b border-gray-800 pb-4 mb-6">
+            <div>
+                <h1 class="text-2xl font-bold text-white tracking-wide">Dashboard de Monitoreo</h1>
+                <p class="text-sm text-gray-400">Estado de la infraestructura en tiempo real (Ping cada 5s)</p>
+            </div>
+            <div id="last-update" class="text-xs text-gray-500 backend-status">
+                Actualizando...
+            </div>
+        </header>
+
+        <div id="hosts-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            </div>
+    </div>
+
+    <script>
+        const container = document.getElementById('hosts-container');
+        const lastUpdateEl = document.getElementById('last-update');
+
+        async function fetchStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const hosts = await response.json();
+                
+                container.innerHTML = '';
+                
+                hosts.forEach(host => {
+                    let cardBg = 'bg-gray-800';
+                    let badgeColor = '';
+                    let statusText = '';
+
+                    // Mapeo de estados a estilos visuales
+                    if (host.status === 'online') {
+                        badgeColor = 'bg-green-500 shadow-green-500/50';
+                        statusText = 'Online';
+                    } else if (host.status === 'warning') {
+                        badgeColor = 'bg-orange-500 shadow-orange-500/50';
+                        statusText = `Inestable (+10 Fallos: ${host.consecutiveFails})`;
+                    } else if (host.status === 'offline') {
+                        badgeColor = 'bg-red-500 shadow-red-500/50';
+                        statusText = `Sin Respuesta (${host.consecutiveFails})`;
+                    } else {
+                        badgeColor = 'bg-gray-500';
+                        statusText = 'Cargando...';
+                    }
+
+                    // Inyección del componente de tarjeta para cada IP
+                    container.innerHTML += `
+    <div class="bg-gray-800 border border-gray-700/50 rounded-xl p-5 shadow-lg flex flex-col justify-between transition-all duration-300">
+        <div class="flex items-start justify-between mb-4">
+            <div>
+                <h3 class="text-lg font-semibold text-white">${host.name}</h3>
+                <p class="text-sm font-mono text-gray-400">IP: ${host.ip}</p>
+            </div>
+            <span class="h-4 w-4 rounded-full ${badgeColor} shadow-[0_0_10px_2px_rgba(0,0,0,0.1)] animate-pulse"></span>
+        </div>
+        <div class="flex justify-between items-center pt-2 border-t border-gray-700/30">
+            <span class="text-xs font-medium uppercase tracking-wider text-gray-400">Estado</span>
+            <span class="text-sm font-bold ${host.status === 'online' ? 'text-green-400' : host.status === 'warning' ? 'text-orange-400' : 'text-red-400'}">${statusText}</span>
+        </div>
+    </div>
+`;
+                });
+
+                const now = new Date();
+                lastUpdateEl.innerText = `Última actualización: ${now.toLocaleTimeString()}`;
+
+            } catch (error) {
+                console.error("Error al obtener los estados:", error);
+                lastUpdateEl.innerText = "Error de conexión con el servidor de monitoreo";
+            }
+        }
+
+        // El frontend consulta al backend el estado actual cada 2.5 segundos para reflejar rápido los cambios del backend
+        setInterval(fetchStatus, 2500);
+        fetchStatus();
+    </script>
+</body>
+</html>

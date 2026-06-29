@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoreo por Categorías</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 font-sans min-h-screen">
+
+    <div class="container mx-auto px-4 py-8">
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-gray-800 pb-6 mb-6 gap-4">
+            <div>
+                <h1 class="text-2xl font-bold text-white tracking-wide">Panel de Monitoreo Estructurado</h1>
+                <p class="text-sm text-gray-400">Segmentación automática de equipamiento de oficina</p>
+            </div>
+            
+            <div class="flex items-center gap-2 bg-gray-900 p-2 rounded-xl border border-gray-800 w-full md:w-auto">
+                <input 
+                    type="text" 
+                    id="red-input" 
+                    value="10.1.2." 
+                    placeholder="Ej: 192.168.1." 
+                    class="bg-gray-950 border border-gray-700 rounded-lg px-3 py-1.5 font-mono text-sm text-green-400 focus:outline-none focus:border-green-500 w-full md:w-44"
+                />
+                <button 
+                    id="btn-scan" 
+                    onclick="dispararEscaneo()" 
+                    class="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-4 py-2 rounded-lg transition-colors cursor-pointer flex-shrink-0"
+                >
+                    Escanear Red
+                </button>
+            </div>
+        </header>
+
+        <div class="flex justify-between items-center mb-6 text-xs font-mono text-gray-500 px-1">
+            <div id="scan-indicator" class="flex items-center gap-2">
+                <span>Estado del motor: Listo</span>
+            </div>
+            <div id="last-update">Sin datos cargados.</div>
+        </div>
+
+        <div id="dashboard-sections" class="space-y-10">
+            
+            <div id="welcome-message" class="text-center py-12 text-gray-600">
+                <p class="text-base">Ingresá el segmento de red arriba y presioná "Escanear Red" para mapear la oficina.</p>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const dashboardSections = document.getElementById('dashboard-sections');
+        const lastUpdateEl = document.getElementById('last-update');
+        const redInput = document.getElementById('red-input');
+        const btnScan = document.getElementById('btn-scan');
+        const scanIndicator = document.getElementById('scan-indicator');
+
+        async function dispararEscaneo() {
+            const redBase = redInput.value.trim();
+            try {
+                btnScan.disabled = true;
+                dashboardSections.innerHTML = `
+                    <div class="text-center py-12 text-gray-500">
+                        <p class="text-lg">Limpiando registros antiguos e iniciando barrido masivo...</p>
+                        <span class="inline-block w-6 h-6 border-2 border-t-transparent border-blue-500 rounded-full animate-spin mt-4"></span>
+                    </div>
+                `;
+
+                const response = await fetch('/api/scan', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ redBase })
+                });
+
+                const data = await response.json();
+                if (!response.ok) alert(data.error);
+            } catch (error) {
+                console.error("Error al lanzar escaneo:", error);
+                btnScan.disabled = false;
+            }
+        }
+
+        // Función auxiliar para renderizar una grilla de tarjetas HTML
+        function generarGrillaHtml(lista) {
+            let html = '<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">';
+            
+            lista.forEach(host => {
+                let badgeColor = '';
+                let statusText = '';
+                let textStateColor = '';
+
+                if (host.status === 'online') {
+                    badgeColor = 'bg-green-500 shadow-green-500/50';
+                    statusText = 'Online';
+                    textStateColor = 'text-green-400';
+                } else if (host.status === 'warning') {
+                    badgeColor = 'bg-orange-500 shadow-orange-500/50';
+                    statusText = `Alerta (+10 Fallos)`;
+                    textStateColor = 'text-orange-400';
+                } else if (host.status === 'offline') {
+                    badgeColor = 'bg-red-500 shadow-red-500/50';
+                    statusText = `Sin Respuesta (${host.consecutiveFails})`;
+                    textStateColor = 'text-red-400';
+                }
+
+                html += `
+                    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 shadow-xl flex flex-col justify-between transition-all duration-300 hover:border-gray-700">
+                        <div class="flex items-start justify-between mb-4">
+                            <div class="truncate pr-2">
+                                <h3 class="text-base font-bold text-white truncate" title="${host.name}">${host.name}</h3>
+                                <p class="text-xs font-mono text-gray-400 mt-1">IP: ${host.ip}</p>
+                            </div>
+                            <span class="h-3.5 w-3.5 rounded-full ${badgeColor} shadow-[0_0_8px_1px_rgba(0,0,0,0.3)] animate-pulse flex-shrink-0 mt-1"></span>
+                        </div>
+                        <div class="flex justify-between items-center pt-3 border-t border-gray-800/60">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-gray-500">Estado</span>
+                            <span class="text-xs font-bold ${textStateColor}">${statusText}</span>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += '</div>';
+            return html;
+        }
+
+        async function actualizarDashboard() {
+            try {
+                const response = await fetch('/api/status');
+                const state = await response.json();
+                
+                // 1. Manejo visual del botón y barra de carga de red
+                if (state.estaEscaneando) {
+                    btnScan.disabled = true;
+                    btnScan.classList.add('opacity-50');
+                    btnScan.innerText = "Escaneando...";
+                    scanIndicator.innerHTML = `
+                        <span class="inline-block w-2 h-2 bg-amber-500 rounded-full animate-ping"></span>
+                        <span class="text-amber-400">Interrogando puertos y servicios en rango: ${state.ultimaRed}X</span>
+                    `;
+                } else {
+                    btnScan.disabled = false;
+                    btnScan.classList.remove('opacity-50');
+                    btnScan.innerText = "Escanear Red";
+                    scanIndicator.innerHTML = state.ultimaRed 
+                        ? `<span class="text-green-400">✓ Monitoreando cíclicamente la red: ${state.ultimaRed}X</span>`
+                        : `<span>Estado del motor: Listo</span>`;
+                }
+
+                // Estados de pantallas de carga / sin datos
+                if (state.hosts.length === 0 && state.estaEscaneando) {
+                    return; // Mantiene el loader del botón dispararEscaneo en pantalla
+                } else if (state.hosts.length === 0 && !state.estaEscaneando && state.ultimaRed) {
+                    dashboardSections.innerHTML = `
+                        <div class="text-center py-12 text-gray-500">
+                            <p class="text-base text-red-400">No se encontraron dispositivos vivos en la red ${state.ultimaRed}X.</p>
+                        </div>
+                    `;
+                    return;
+                } else if (state.hosts.length === 0) {
+                    return; 
+                }
+
+                // 2. CLASIFICACIÓN / GRUPO POR CATEGORÍAS
+                const relojes = state.hosts.filter(h => h.tipo === 'biometrico');
+                const impresoras = state.hosts.filter(h => h.tipo === 'impresora');
+                const hostsComunes = state.hosts.filter(h => h.tipo === 'host');
+
+                let htmlFinal = '';
+
+                // --- SECCIÓN 1: RELOJES BIOMÉTRICOS ---
+                if (relojes.length > 0) {
+                    htmlFinal += `
+                        <div>
+                            <div class="flex items-center gap-3 mb-4 border-b border-gray-800 pb-2">
+                                <h2 class="text-lg font-bold text-amber-400 tracking-wide">🕒 Relojes Biométricos</h2>
+                                <span class="bg-amber-500/10 text-amber-400 text-xs font-bold px-2.5 py-0.5 rounded-full border border-amber-500/20">${relojes.length}</span>
+                            </div>
+                            ${generarGrillaHtml(relojes)}
+                        </div>
+                    `;
+                }
+
+                // --- SECCIÓN 2: IMPRESORAS DE RED ---
+                if (impresoras.length > 0) {
+                    htmlFinal += `
+                        <div>
+                            <div class="flex items-center gap-3 mb-4 border-b border-gray-800 pb-2">
+                                <h2 class="text-lg font-bold text-blue-400 tracking-wide">🖨️ Impresoras de Red</h2>
+                                <span class="bg-blue-500/10 text-blue-400 text-xs font-bold px-2.5 py-0.5 rounded-full border border-blue-500/20">${impresoras.length}</span>
+                            </div>
+                            ${generarGrillaHtml(impresoras)}
+                        </div>
+                    `;
+                }
+
+                // --- SECCIÓN 3: HOSTS Y DEMÁS DISPOSITIVOS ---
+                if (hostsComunes.length > 0) {
+                    htmlFinal += `
+                        <div>
+                            <div class="flex items-center gap-3 mb-4 border-b border-gray-800 pb-2">
+                                <h2 class="text-lg font-bold text-gray-300 tracking-wide">🖥️ Hosts y Equipos de Red</h2>
+                                <span class="bg-gray-500/10 text-gray-400 text-xs font-bold px-2.5 py-0.5 rounded-full border border-gray-500/20">${hostsComunes.length}</span>
+                            </div>
+                            ${generarGrillaHtml(hostsComunes)}
+                        </div>
+                    `;
+                }
+
+                dashboardSections.innerHTML = htmlFinal;
+
+                const now = new Date();
+                lastUpdateEl.innerText = `Actualizado: ${now.toLocaleTimeString()}`;
+
+            } catch (error) {
+                console.error("Error al sincronizar UI:", error);
+            }
+        }
+
+        setInterval(actualizarDashboard, 2000);
+        actualizarDashboard();
+    </script>
+</body>
+</html>
