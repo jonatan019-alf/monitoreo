@@ -99,7 +99,7 @@
                     textStateColor = 'text-orange-400';
                 } else if (host.status === 'offline') {
                     badgeColor = 'bg-red-500 shadow-red-500/50';
-                    statusText = `Sin Respuesta (${host.consecutiveFails})`;
+                    statusText = `Sin Respuesta`;
                     textStateColor = 'text-red-400';
                 }
 
@@ -160,15 +160,14 @@
                     return; 
                 }
 
-                // Separación estricta por tipo
+                // Filtrado exclusivo en tres grupos
                 const relojes = state.hosts.filter(h => h.tipo === 'biometrico');
                 const impresoras = state.hosts.filter(h => h.tipo === 'impresora');
-                const routersWifi = state.hosts.filter(h => h.tipo === 'wifi');
                 const hostsComunes = state.hosts.filter(h => h.tipo === 'host');
 
                 let htmlFinal = '';
 
-                // --- SECCIÓN 1: RELOJES BIOMÉTRICOS ---
+                // 1. BIOMÉTRICOS
                 if (relojes.length > 0) {
                     htmlFinal += `
                         <div>
@@ -181,7 +180,7 @@
                     `;
                 }
 
-                // --- SECCIÓN 2: IMPRESORAS DE RED ---
+                // 2. IMPRESORAS
                 if (impresoras.length > 0) {
                     htmlFinal += `
                         <div>
@@ -194,20 +193,7 @@
                     `;
                 }
 
-                // --- SECCIÓN 3: ROUTERS / REPETIDORES WI-FI FÍSICOS ---
-                if (routersWifi.length > 0) {
-                    htmlFinal += `
-                        <div>
-                            <div class="flex items-center gap-3 mb-4 border-b border-gray-800 pb-2">
-                                <h2 class="text-lg font-bold text-orange-400 tracking-wide">🌐 Routers y Puntos de Acceso Físicos</h2>
-                                <span class="bg-orange-500/10 text-orange-400 text-xs font-bold px-2.5 py-0.5 rounded-full border border-orange-500/20">${routersWifi.length}</span>
-                            </div>
-                            ${generarGrillaHtml(routersWifi, '🌐')}
-                        </div>
-                    `;
-                }
-
-                // --- SECCIÓN 4: HOSTS Y EQUIPOS CABLEADOS ---
+                // 3. HOSTS COMUNES
                 if (hostsComunes.length > 0) {
                     htmlFinal += `
                         <div>
